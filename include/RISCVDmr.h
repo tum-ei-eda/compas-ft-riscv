@@ -349,6 +349,7 @@ protected:
   void checkFrameAddress(llvm::MachineInstr *, llvm::Register, PointerOrigin);
   void protectStores();
   void protectLoads();
+  void checkCallArguments(llvm::MachineInstr *);
   void protectCalls();
   void protectBranches();
   void protectGP();
