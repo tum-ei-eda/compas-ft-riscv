@@ -1,0 +1,62 @@
+= Selective user-call argument checks
+
+NZDC's UC3 entry checks cannot validate a protected caller's arguments when
+the direct user callee is unprotected. This standalone regression checks the
+final outgoing argument pairs before that single call and before the return
+value is copied into its shadow register.
+
+`callers.c` contains the protected functions; `helpers.c` contains separately
+compiled ordinary callees. Every caller computes new argument values after
+entry, and the assembly checker requires the exact ABI argument registers to
+be compared after their final definitions. A comparison at function entry,
+after the call, or after a primary-to-shadow argument copy cannot satisfy the
+check. Both the normal assembly and machine-verifier assembly must branch to
+the local error handler. The checker also requires one returning call and
+result resynchronization before either result register is overwritten.
+
+The fixtures cover:
+
+* A 64-bit integer input and result, including both `a0`/`s8` and `a1`/`s9`
+  pairs on RV32. Different high and low halves exercise destructive overlap
+  between incoming arguments and returned results.
+* A forwarded pointer and a pointer into a local frame, each accompanied by a
+  scalar argument. EDDI controls retain the saved incoming pointer delta and
+  the independent frame displacement instead of requiring its two frame
+  addresses to be equal.
+* Binary32 and binary64 arguments and results with their actual `FEQ.S` and
+  `FEQ.D` comparisons. Inputs are finite: this regression preserves the
+  existing FP equality semantics and makes no claim about NaN handling.
+* Values kept live across each call. Ordinary callees use ABI call-clobbered
+  `t6` and `ft7` through `ft11`, exercising preservation of the corresponding
+  protected shadow state.
+* Visible call counters and recorded inputs. The fault-free runtime oracle
+  checks literal results, the values observed by the callees, and exactly
+  one side effect per call, twice for every fixture.
+
+The default matrix is RV32 and RV64, EDDI, SWIFT, all three NZDC modes, and
+both instruction schedules: 20 protected builds plus two unprotected
+references. Each profile uses `rv32imafd`/`ilp32d` or `rv64imafd`/`lp64d`,
+machine verification, and the existing freestanding QEMU runner. It requires
+no fault injection or modified target execution.
+
+[source,sh]
+----
+python3 tests/regression/selective_boundary/run.py \
+  --llvm-root /path/to/llvm/build \
+  --cc /path/to/riscv-none-elf-gcc \
+  --qemu '/path/to/qemu-riscv{bits}'
+----
+
+Use `--clang` and `--llc` to select separate frontend/backend paths. Standard
+`--arch`, `--mode`, `--schedule`, `--code-model`, `--build-dir`, and `--jobs`
+filters are supported; ISA/ABI and protected-function selections are fixed.
+`results.json` records runtime and verification outcomes, while each build's
+`operands.json` records the argument definition, comparison, call, and result
+copy instruction indices for both assembly outputs.
+
+Before the boundary fix, all twelve NZDC configurations pass the fault-free
+oracle and machine verification but fail the static check with
+`a0/s8: expected one final argument check before call, found []`.
+With the fix, all 22 configurations pass. These checks cover direct returning
+user calls; indirect calls, tail calls, and stack-passed scalar arguments
+retain their separate regression coverage.

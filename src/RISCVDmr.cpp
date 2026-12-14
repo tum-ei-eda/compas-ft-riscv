@@ -2866,6 +2866,24 @@ void RISCVDmr::updateSelectiveCalls() {
   }
 }
 
+void RISCVDmr::checkCallArguments(llvm::MachineInstr *MI) {
+  const auto stack_args = stack_address_call_args_.find(MI);
+  for (llvm::Register reg : getArgRegs(MI)) {
+    if (riscv_common::getRegType(reg) != riscv_common::RegType::I) {
+      syncFPRegs(MI->getParent(), MI->getIterator(), reg, P2S_.at(reg));
+    } else if (stack_args != stack_address_call_args_.end() &&
+               stack_args->second.count(reg)) {
+      checkFrameAddress(MI, reg, stack_args->second.at(reg));
+    } else {
+      llvm::BuildMI(*MI->getParent(), MI->getIterator(), MI->getDebugLoc(),
+                    TII_->get(llvm::RISCV::BNE))
+          .addReg(reg)
+          .addReg(P2S_.at(reg))
+          .addMBB(err_bb_);
+    }
+  }
+}
+
 void RISCVDmr::protectCalls() {
   // REPAIR owns its call bundles: its current shadow mapping must be captured
   // before canonical ABI setup, and before any ordinary-call adaptation.
@@ -3040,28 +3058,19 @@ void RISCVDmr::protectCalls() {
 
       // TODO: initialize the FP shadow bank when FP entry checks are added.
     }
+
+    // UC3 normally validates incoming state at the protected callee's entry.
+    // An ordinary callee has no such checks, so validate its register inputs
+    // here before it consumes them or the adapter replaces a shadow result.
+    // REPAIR handles this boundary separately using its current mapping.
+    for (auto *MI : user_calls_) {
+      if (!is_func_dmr(getCalledFuncName(MI)))
+        checkCallArguments(MI);
+    }
   } else if (config_.psuc == ProtectStrategyUserCall::UC1) {
 
     for (const auto &MI : user_calls_) {
-      auto arg_regs{getArgRegs(MI)};
-
-      for (llvm::Register reg : arg_regs) {
-        if (riscv_common::getRegType(reg) != riscv_common::RegType::I) {
-          syncFPRegs(MI->getParent(), MI->getIterator(), reg, P2S_.at(reg));
-          continue;
-        }
-        auto stack_args = stack_address_call_args_.find(MI);
-        if (stack_args != stack_address_call_args_.end() &&
-            stack_args->second.count(reg)) {
-          checkFrameAddress(MI, reg, stack_args->second.at(reg));
-        } else {
-          llvm::BuildMI(*MI->getParent(), MI->getIterator(), MI->getDebugLoc(),
-                        TII_->get(llvm::RISCV::BNE))
-              .addReg(reg)
-              .addReg(P2S_.at(reg))
-              .addMBB(err_bb_);
-        }
-      }
+      checkCallArguments(MI);
 
       if (riscv_common::inCSString(llvm::cl::enable_eddi, fname_) &&
           !MF_->getFrameInfo().hasVarSizedObjects()) {
