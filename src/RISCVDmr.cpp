@@ -2372,11 +2372,15 @@ void RISCVDmr::protectStores() {
               slli_imm -= 32;
             }
 
+            // A zero-source store uses the shadow bank for the store and
+            // reuses shadow_zero for the readback. Its independent expected
+            // value is architectural zero, not the overwritten zero shadow.
+            const auto expected_data{src_is_zero ? data_reg : P2S_.at(data_reg)};
             auto mi_builder{llvm::BuildMI(*MBB, insert, DLL,
                                           TII_->get(llvm::RISCV::XOR),
                                           shadow_zero)
                                 .addReg(shadow_zero)
-                                .addReg(P2S_.at(data_reg))};
+                                .addReg(expected_data)};
             loadbacks_.emplace(mi_builder.getInstr());
             llvm::BuildMI(*MBB, insert, DLL, TII_->get(llvm::RISCV::SLLI),
                           shadow_zero)

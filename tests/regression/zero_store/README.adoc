@@ -1,0 +1,35 @@
+= Zero-source narrow-store comparator regression
+
+NZDC reads ordinary stores back through the other register bank. Narrow stores
+use `s11` as their readback and comparison scratch register. For an original
+`x0` source, the expected operand must be architectural zero: the readback has
+already overwritten `s11`, so comparing that register with itself is vacuous.
+
+This focused source-level suite covers zero and nonzero sources for RV32
+`SB`/`SH` and RV64 `SB`/`SH`/`SW`, plus full-XLEN zero and nonzero controls on
+both targets. All three NZDC modes and both schedules run by default.
+Each function must retain exactly one application store. Both normal and
+machine-verifier assembly must contain the expected store, readback, comparison,
+width mask and mismatch branch, with independent expected operands. Missing
+functions or omitted operations fail the structural check. Compiler logs must
+also confirm the requested hardening and schedule for every selected function.
+
+The separately compiled C harness checks repeated zero and nonzero writes,
+literal truncated values with their high bit set, runtime zero through the
+register-source functions, and adjacent sentinels. Both
+the unprotected reference and protected programs must exit with `42` and no
+output under QEMU. These are fault-free functional and compiler-structure
+checks; they do not measure fault-detection coverage.
+
+[source,shell]
+----
+python3 tests/regression/zero_store/run.py \
+  --clang /path/to/clang --llc /path/to/llc \
+  --cc /path/to/riscv-none-elf-gcc --qemu '/path/to/qemu-riscv{bits}'
+----
+
+Use `--arch rv32`, `--mode NZDC`, `--schedule cgs`, `--build-dir`, `--jobs`
+or `--list` to narrow the run. The driver reuses the shared runner's tool
+discovery, build flow, timeouts and command logs. `results.json` and per-build
+`operands.json` retain the observed final instruction operands. Machine
+verification is required and cannot be disabled for this suite.
