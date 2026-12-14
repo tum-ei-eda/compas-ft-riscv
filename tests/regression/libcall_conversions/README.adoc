@@ -1,0 +1,40 @@
+= Scalar soft-float conversion libcall regression
+
+The DMR libcall table must recognize the eight SF/DF-to-signed/unsigned-SI/DI
+helpers and the four signed/unsigned-DI-to-SF/DF helpers. Missing names take
+the ordinary user-call path and copy one result into both banks. These scalar
+helpers fit the existing `a0`/`a1` argument and result handling, including
+RV32 double-register arguments and returns.
+
+This focused source-level suite defaults to RV32IM/ILP32 and RV64IM/LP64,
+all three NZDC modes, and both CGS/FGS schedules. Each C conversion is in a
+separate function. For every named helper, both normal and machine-verifier
+assembly must contain exactly two returning calls when protected, or one in
+the unprotected reference. The structural checker follows call-result
+identities through actual stack stores, loads and register copies, respecting
+ordinary ABI clobbers. It requires the second call to use shadow arguments
+and requires distinct first/second results in primary/shadow return registers.
+Both halves are checked for RV32 64-bit results. Missing fixtures, inlined
+conversions, omitted duplicates and a shared result all fail the check.
+Compiler logs must confirm hardening and scheduling for each selected function.
+
+A separately compiled C harness checks literal results for zero, positive,
+negative, fractional, high unsigned-bit and multiword values within the
+conversions' defined range. Both emitted variants link the real toolchain
+`libgcc` helpers and must exit with `42` and no output under QEMU. The reference
+program must satisfy the same literal oracle; reference equality alone cannot
+pass a wrong answer. These are fault-free functional and assembly checks.
+
+[source,shell]
+----
+python3 tests/regression/libcall_conversions/run.py \
+  --clang /path/to/clang --llc /path/to/llc \
+  --cc /path/to/riscv-none-elf-gcc --qemu '/path/to/qemu-riscv{bits}'
+----
+
+Use `--arch rv32`, `--mode NZDC`, `--schedule cgs`, `--build-dir`, `--jobs`
+or `--list` to narrow the run. The driver reuses the shared runner's tool
+discovery, target parsing, timeouts and command logs; it links `-lgcc`
+explicitly. `results.json` and per-build `conversions.json` retain the helper
+counts and argument/result evidence. Machine verification cannot be disabled.
+The default matrix has fourteen configurations and twenty-eight executions.

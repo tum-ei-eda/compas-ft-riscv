@@ -196,6 +196,11 @@ store/readback/comparison operands for zero and nonzero narrow stores and
 full-XLEN controls on RV32/RV64, with both schedules, machine verification and
 independent fault-free runtime oracles.
 
+The link:regression/libcall_conversions/README.adoc[scalar conversion suite]
+runs separately through `python3 tests/regression/libcall_conversions/run.py`.
+It checks independent soft-float conversion calls and result preservation on
+RV32/RV64, with machine verification and literal conversion-result oracles.
+
 Freestanding manifests can set `verify_machineinstrs: true` to compile each IR source a second time with `-verify-machineinstrs`. This extra compilation writes separate `.verify` logs and assembly; the normal build still runs so that a verifier defect does not hide functional evidence. A verifier failure makes the configuration an `ERROR` and the command exits nonzero, including when the runtime result matches a known failure. The JSON report retains `outcome`, `functional_status` and `verification` separately, and includes both overall `counts` and `functional_counts`.
 
 `--verify-machineinstrs` enables verification for a selected freestanding run; `--no-verify-machineinstrs` disables the extra compilation for a functional-only investigation. The independent oracle and reference comparisons still apply. Verifier failures and newly observed runtime failures belong in the TODO while compiler fixes are deferred.
