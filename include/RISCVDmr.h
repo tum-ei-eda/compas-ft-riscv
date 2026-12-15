@@ -240,6 +240,14 @@ protected:
       {"printf", false},       {"strlen", true},       {"srand", false},
       {"rand", false},         {"cos", true},          {"sin", true},
       {"puts", false},         {"putchar", false},     {"exit", false},
+      // Scalar SF/DF-to-SI/DI conversions are deterministic compiler helpers.
+      // Their soft-float arguments/results fit the existing a0/a1 call banks.
+      {"__fixsfsi", true},     {"__fixdfsi", true},    {"__fixsfdi", true},
+      {"__fixdfdi", true},     {"__fixunssfsi", true}, {"__fixunsdfsi", true},
+      {"__fixunssfdi", true},  {"__fixunsdfdi", true},
+      // The reciprocal DI-to-SF/DF helpers use the same scalar call banks.
+      {"__floatdisf", true},   {"__floatdidf", true},  {"__floatundisf", true},
+      {"__floatundidf", true},
       {"__extendsfdf2", true}, {"__truncdfsf2", true}, {"__floatunsidf", true},
       {"__divdf3", true},      {"__muldf3", true},     {"__adddf3", true},
       {"__subdf3", true},      {"__modsi3", true},     {"__floatsisf", true},
